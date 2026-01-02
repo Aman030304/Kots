@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:14-alpine
+    container_name: rental-postgres
+    restart: always # Auto-restart if VM reboots
+    environment:
+      POSTGRES_DB: residential_rental
+      POSTGRES_USER: rental_user
+      POSTGRES_PASSWORD: rental_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U rental_user -d residential_rental" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Flask Backend with Gunicorn
+  backend:
+    build: ./backend
+    container_name: rental-backend
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://rental_user:rental_password@postgres:5432/residential_rental
+      FLASK_ENV: production
+      SECRET_KEY: production-secret-key-change-this
+      JWT_SECRET_KEY: jwt-production-secret-key-change-this
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    # Run with Gunicorn: 4 workers, bind to 0.0.0.0:5000
+    command: gunicorn --workers 3 --bind 0.0.0.0:5000 "app:create_app()"
+    ports:
+      - "5000:5000"
+
+  # User Portal (React - Refreshed)
+  user-portal:
+    build: ./frontend-user-refreshed
+    container_name: rental-user-portal
+    restart: always
+    ports:
+      - "80:80" # Expose User Portal on main HTTP port
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
